@@ -7,6 +7,7 @@ import Dashboard from "./pages/Dashboard";
 import Applications from "./pages/Applications";
 import Inquiries from "./pages/Inquiries";
 import Bookings from "./pages/Bookings";
+import Feedback from "./pages/Feedback";
 
 // ============================================================
 // ROUTES (stage 12)
@@ -14,7 +15,8 @@ import Bookings from "./pages/Bookings";
 //   /               → Dashboard        ┐
 //   /applications   → Applications     ├ behind AuthGuard
 //   /inquiries      → Inquiries        │  (stage 07: no data
-//   /bookings       → Bookings         ┘   without a session)
+//   /bookings       → Bookings         │   without a session)
+//   /feedback       → Launch Feedback  ┘
 //   *               → redirect to /
 // ============================================================
 
@@ -45,6 +47,7 @@ const App = () => (
           <Route path="/applications" element={<Applications />} />
           <Route path="/inquiries" element={<Inquiries />} />
           <Route path="/bookings" element={<Bookings />} />
+          <Route path="/feedback" element={<Feedback />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

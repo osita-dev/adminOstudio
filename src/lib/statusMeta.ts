@@ -30,6 +30,8 @@ const statusMeta: Record<string, StatusMeta> = {
   confirmed: { label: "Confirmed", className: emerald },
   declined: { label: "Declined", className: muted },
   completed: { label: "Completed", className: emerald },
+  // feedback
+  reviewed: { label: "Reviewed", className: sky },
 };
 
 export const getStatusMeta = (status: string): StatusMeta =>
@@ -51,6 +53,8 @@ export const bookingStatusList = [
   "declined",
   "completed",
 ] as const;
+
+export const feedbackStatusList = ["new", "reviewed", "closed"] as const;
 
 /** Small bordered pill used everywhere a status appears. */
 export const chipClassName = (status: string): string =>

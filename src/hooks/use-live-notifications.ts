@@ -49,9 +49,18 @@ const describe = (table: AlertTable, row: Record<string, unknown>): AlertCopy =>
 
   const studio = asText(row.studio);
   const date = asText(row.booking_date);
+  const mode =
+    asText(row.mode) === "space"
+      ? "Space only"
+      : asText(row.mode) === "crew"
+        ? "With O Studio"
+        : "";
   return {
     title: "New studio booking",
-    body: `${name} — ${studio || "studio"}${date ? `, ${date}` : ""} — open Bookings to confirm.`,
+    body:
+      `${name} — ${studio || "studio"}` +
+      `${mode ? ` · ${mode}` : ""}` +
+      `${date ? `, ${date}` : ""} — open Bookings to confirm.`,
   };
 };
 

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { ChevronRight, Mail, Phone } from "lucide-react";
 import {
+  DeleteRowButton,
   DetailField,
   DetailSection,
   EmptyState,
@@ -267,6 +268,8 @@ export default function Inquiries() {
                   </SelectContent>
                 </Select>
               </div>
+
+              <DeleteRowButton table="project_inquiries" id={open.id} />
 
               <div className="mt-6 space-y-4">
                 <DetailSection title="1 · The brief">

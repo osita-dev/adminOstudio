@@ -37,6 +37,17 @@ interface WebhookPayload {
 
 const asText = (value: unknown): string => (typeof value === "string" ? value : "");
 
+// Minutes -> "2 hrs", "1 hr 30 min", "45 min" — the same wording
+// the admin dashboard uses, so the two never disagree.
+const asDuration = (value: unknown): string => {
+  if (typeof value !== "number" || value <= 0) return "";
+  const hrs = Math.floor(value / 60);
+  const mins = value % 60;
+  if (hrs && mins) return `${hrs} hr${hrs > 1 ? "s" : ""} ${mins} min`;
+  if (hrs) return `${hrs} hr${hrs > 1 ? "s" : ""}`;
+  return `${mins} min`;
+};
+
 interface EmailCopy {
   subject: string;
   text: string;
@@ -55,12 +66,12 @@ const describe = (table: string, row: Record<string, unknown>): EmailCopy => {
         "",
         ...contact,
         `Location: ${asText(row.location)}`,
-        interests ? `Interests: ${interests}` : "",
+        interests ? `Interests: ${interests}` : undefined,
         `Experience: ${asText(row.experience)}`,
         "",
         "Open the admin dashboard -> Applications to review it.",
       ]
-        .filter(Boolean)
+        .filter((line): line is string => line !== undefined)
         .join("\n"),
     };
   }
@@ -81,32 +92,78 @@ const describe = (table: string, row: Record<string, unknown>): EmailCopy => {
         "",
         "Brief:",
         asText(row.description),
-        extra ? "" : "",
-        extra ? `Extra requirements: ${extra}` : "",
+        extra ? "" : undefined,
+        extra ? `Extra requirements: ${extra}` : undefined,
         "",
         "Open the admin dashboard -> Inquiries to respond.",
       ]
-        .filter(Boolean)
+        .filter((line): line is string => line !== undefined)
         .join("\n"),
     };
   }
 
-  // studio_bookings
+  // studio_bookings — the mode decides which setup lines apply.
+  // Every line is optional: the columns only exist once
+  // studio_bookings_migration.sql has been run, and until then the
+  // same details arrive readable inside `notes`.
   const notes = asText(row.notes);
+  const modeRaw = asText(row.mode);
+  const prefix = asText(row.purpose).match(/^\[(Space only|With O Studio)\]\s*/);
+  const mode =
+    modeRaw === "space"
+      ? "Space only"
+      : modeRaw === "crew"
+        ? "With O Studio"
+        : prefix
+          ? prefix[1]
+          : "";
+  const purpose = asText(row.purpose).replace(/^\[(Space only|With O Studio)\]\s*/, "");
+  const people =
+    typeof row.party_size === "number" && row.party_size > 0 ? `${row.party_size}` : "";
+  const duration = asDuration(row.duration_minutes);
+  const deliverables = Array.isArray(row.deliverables)
+    ? row.deliverables
+        .map((d) => asText(d))
+        .filter((d) => d !== "")
+        .join(", ")
+    : "";
+
+  const spaceOnlySetup = [
+    row.guest_gear ? `Bringing:    ${asText(row.guest_gear)}` : undefined,
+    row.studio_gear ? `Needs from:  ${asText(row.studio_gear)}` : undefined,
+    row.needs_technician ? `Technician:  ${asText(row.needs_technician)}` : undefined,
+    row.load_in ? `Load-in:     ${asText(row.load_in)}` : undefined,
+  ];
+
+  const crewSetup = [
+    deliverables ? `Deliver:     ${deliverables}` : undefined,
+    row.usage ? `Used for:    ${asText(row.usage)}` : undefined,
+    row.turnaround ? `Turnaround:  ${asText(row.turnaround)}` : undefined,
+  ];
+
+  const setup =
+    mode === "Space only" ? spaceOnlySetup : mode === "With O Studio" ? crewSetup : [];
+
   return {
-    subject: `[O Studio] New booking - ${name}`,
+    subject: mode
+      ? `[O Studio] New booking (${mode.toLowerCase()}) - ${name}`
+      : `[O Studio] New booking - ${name}`,
     text: [
       "NEW STUDIO BOOKING REQUEST",
       "",
       ...contact,
       `Studio:  ${asText(row.studio)}`,
-      `When:    ${asText(row.booking_date)} ${asText(row.booking_time)}`,
-      `Purpose: ${asText(row.purpose)}`,
-      notes ? `Notes:   ${notes}` : "",
+      `When:    ${asText(row.booking_date)} ${asText(row.booking_time)}` +
+        (duration ? ` (${duration})` : ""),
+      mode ? `Mode:    ${mode}` : undefined,
+      people ? `People:  ${people}` : undefined,
+      `Purpose: ${purpose}`,
+      ...setup,
+      notes ? `Notes:   ${notes}` : undefined,
       "",
       "Open the admin dashboard -> Bookings to confirm or decline.",
     ]
-      .filter(Boolean)
+      .filter((line): line is string => line !== undefined)
       .join("\n"),
   };
 };

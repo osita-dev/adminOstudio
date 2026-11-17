@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { ChevronRight, Mail, Phone } from "lucide-react";
 import {
+  DeleteRowButton,
   DetailField,
   DetailSection,
   EmptyState,
@@ -34,15 +35,60 @@ import {
 import { formatDate, formatDateTime, mailHref, telHref } from "@/lib/format";
 import { useBookings, useUpdateStatus } from "@/lib/queries";
 import { bookingStatusList, getStatusMeta } from "@/lib/statusMeta";
-import type { BookingStatus } from "@/lib/types";
+import type { BookingStatus, StudioMode } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 // ============================================================
-// BOOKINGS (stage 13 B8) — studio rental requests. Empty state
-// stays honest until the site's booking form ships (Phase C3).
+// BOOKINGS (stage 13 B8) — studio rental requests. Each request
+// carries the mode fork from the site's booking form: "space" =
+// the guest brings their own crew and gear, "crew" = O Studio
+// shoots it and delivers. The detail sheet shows the setup fields
+// for whichever mode was chosen.
+//
+// Rows that arrived before studio_bookings_migration.sql read
+// their mode off the `purpose` prefix instead of a column — see
+// mapBooking — so both generations render identically.
 // ============================================================
 
 type StatusFilter = "all" | BookingStatus;
+
+const MODE_LABEL: Record<StudioMode, string> = {
+  space: "Space only",
+  crew: "With O Studio",
+};
+
+const modeLabel = (mode: StudioMode | null): string | null =>
+  mode ? MODE_LABEL[mode] : null;
+
+/** Minutes -> "2 hrs", "1 hr 30 min", "45 min". */
+const formatDuration = (minutes: number): string => {
+  const hrs = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  if (hrs && mins) return `${hrs} hr${hrs > 1 ? "s" : ""} ${mins} min`;
+  if (hrs) return `${hrs} hr${hrs > 1 ? "s" : ""}`;
+  return `${mins} min`;
+};
+
+// Neutral on purpose: a mode is not a status, so it must never
+// borrow the gold/emerald chips that mean pending/confirmed.
+const ModeChip = ({
+  mode,
+  fallback = null,
+}: {
+  mode: StudioMode | null;
+  fallback?: string | null;
+}) => {
+  if (!mode) {
+    return fallback ? (
+      <span className="text-sm text-muted-foreground">{fallback}</span>
+    ) : null;
+  }
+  return (
+    <span className="inline-flex whitespace-nowrap rounded-full border border-border bg-secondary px-2.5 py-0.5 text-[11px] text-muted-foreground">
+      {MODE_LABEL[mode]}
+    </span>
+  );
+};
 
 export default function Bookings() {
   const [search, setSearch] = useState("");
@@ -59,7 +105,16 @@ export default function Bookings() {
     return rows.filter((row) => {
       if (filter !== "all" && row.status !== filter) return false;
       if (!query) return true;
-      return [row.name, row.studio, row.purpose, row.email]
+      return [
+        row.name,
+        row.studio,
+        row.purpose,
+        row.email,
+        // Searching the notes finds setup details like "C-stands"
+        // that have no column of their own.
+        row.notes ?? "",
+        modeLabel(row.mode) ?? "",
+      ]
         .join(" ")
         .toLowerCase()
         .includes(query);
@@ -94,7 +149,7 @@ export default function Bookings() {
   ) : rows.length === 0 ? (
     <EmptyState
       title="No booking requests yet"
-      hint="Requests will appear here once the Studio Rental booking form is live — see stages/13, Phase C3."
+      hint="Requests appear here as soon as someone sends one from the site's Studio Rental page."
     />
   ) : filtered.length === 0 ? (
     <EmptyState
@@ -110,9 +165,10 @@ export default function Bookings() {
             <TableRow className="hover:bg-transparent">
               <TableHead>Guest</TableHead>
               <TableHead className="hidden lg:table-cell">Studio</TableHead>
+              <TableHead className="hidden md:table-cell">Mode</TableHead>
               <TableHead className="hidden sm:table-cell">Date</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead className="hidden lg:table-cell">Requested</TableHead>
+              <TableHead className="hidden xl:table-cell">Requested</TableHead>
               <TableHead className="w-8" />
             </TableRow>
           </TableHeader>
@@ -130,8 +186,14 @@ export default function Bookings() {
                 <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
                   {row.studio}
                 </TableCell>
+                <TableCell className="hidden md:table-cell">
+                  <ModeChip mode={row.mode} fallback="—" />
+                </TableCell>
                 <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
-                  {formatDate(row.bookingDate)}
+                  <p>{formatDate(row.bookingDate)}</p>
+                  {/* The window, not just the day — it is how a
+                      clash with another slot gets spotted. */}
+                  <p className="text-xs">{row.bookingTime}</p>
                 </TableCell>
                 <TableCell>
                   <span
@@ -143,7 +205,7 @@ export default function Bookings() {
                     {getStatusMeta(row.status).label}
                   </span>
                 </TableCell>
-                <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
+                <TableCell className="hidden text-sm text-muted-foreground xl:table-cell">
                   {formatDateTime(row.createdAt)}
                 </TableCell>
                 <TableCell>
@@ -168,6 +230,11 @@ export default function Bookings() {
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{row.name}</p>
                 <p className="truncate text-xs text-muted-foreground">{row.studio}</p>
+                {row.mode && (
+                  <div className="mt-1.5">
+                    <ModeChip mode={row.mode} />
+                  </div>
+                )}
                 <p className="mt-1 truncate text-xs text-muted-foreground">
                   {formatDate(row.bookingDate)} · {row.bookingTime}
                 </p>
@@ -260,16 +327,46 @@ export default function Bookings() {
                 </Select>
               </div>
 
+              <DeleteRowButton table="studio_bookings" id={open.id} />
+
               <div className="mt-6 space-y-4">
                 <DetailSection title="1 · The booking">
                   <DetailField label="Studio" value={open.studio} />
                   <DetailField label="Date" value={formatDate(open.bookingDate)} />
                   <DetailField label="Time" value={open.bookingTime} />
+                  {open.durationMinutes !== null && (
+                    <DetailField
+                      label="Duration"
+                      value={formatDuration(open.durationMinutes)}
+                    />
+                  )}
+                  {open.partySize !== null && (
+                    <DetailField label="People" value={String(open.partySize)} />
+                  )}
+                  <DetailField label="How they'll use it" value={modeLabel(open.mode)} />
                   <DetailField label="Purpose" value={open.purpose} />
                   <DetailField label="Notes" value={open.notes} />
                 </DetailSection>
 
-                <DetailSection title="2 · Contact">
+                {/* Only one of these two can appear — it follows the mode. */}
+                {open.mode === "space" && (
+                  <DetailSection title="2 · Space only — their setup">
+                    <DetailField label="Bringing" value={open.guestGear} />
+                    <DetailField label="Needs from us" value={open.studioGear} />
+                    <DetailField label="Technician on site" value={open.needsTechnician} />
+                    <DetailField label="Load-in / access" value={open.loadIn} />
+                  </DetailSection>
+                )}
+
+                {open.mode === "crew" && (
+                  <DetailSection title="2 · With O Studio — what we deliver">
+                    <DetailField label="Deliverables" items={open.deliverables} />
+                    <DetailField label="Will be used for" value={open.usage} />
+                    <DetailField label="Turnaround" value={open.turnaround} />
+                  </DetailSection>
+                )}
+
+                <DetailSection title={open.mode ? "3 · Contact" : "2 · Contact"}>
                   <DetailField label="Name" value={open.name} />
                   <DetailField label="Phone / WhatsApp" value={open.phone} />
                   <DetailField label="Email" value={open.email} />

@@ -1,10 +1,23 @@
-import { type ReactNode } from "react";
-import { RefreshCw, Search } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { RefreshCw, Search, Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { asExternalHref } from "@/lib/format";
+import { useDeleteRow } from "@/lib/queries";
 import { getStatusMeta } from "@/lib/statusMeta";
+import type { TableName } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 // ============================================================
@@ -211,5 +224,52 @@ export function DetailField({
       <dt className="mb-1 text-xs text-muted-foreground">{label}</dt>
       <dd className="text-sm">{body}</dd>
     </div>
+  );
+}
+
+// --- Delete (test / dummy responses) -----------------------
+// Sits under the status control in every detail sheet, opens a
+// confirm dialog, then removes the row through useDeleteRow.
+
+export function DeleteRowButton({ table, id }: { table: TableName; id: string }) {
+  const [open, setOpen] = useState(false);
+  const remove = useDeleteRow();
+
+  return (
+    <AlertDialog open={open} onOpenChange={setOpen}>
+      <AlertDialogTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mt-4 rounded-full text-destructive hover:border-destructive/40 hover:bg-destructive/10"
+          disabled={remove.isPending}
+        >
+          <Trash2 size={13} /> {remove.isPending ? "Deleting…" : "Delete response"}
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete this response?</AlertDialogTitle>
+          <AlertDialogDescription>
+            It will be removed permanently — this can't be undone. Handy for clearing out test
+            entries.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep it</AlertDialogCancel>
+          <AlertDialogAction
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            onClick={(event) => {
+              // Keep the dialog open while the write is in flight.
+              event.preventDefault();
+              remove.mutate({ table, id }, { onSuccess: () => setOpen(false) });
+            }}
+          >
+            Delete
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

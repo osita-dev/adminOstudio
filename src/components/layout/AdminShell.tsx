@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bell, CalendarDays, Inbox, LayoutDashboard, LogOut, Menu, Users } from "lucide-react";
+import { Bell, CalendarDays, Inbox, LayoutDashboard, LogOut, MessageSquare, Menu, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,6 +26,7 @@ const NAV_ITEMS = [
   { to: "/applications", label: "Applications", icon: Users, end: false },
   { to: "/inquiries", label: "Inquiries", icon: Inbox, end: false },
   { to: "/bookings", label: "Bookings", icon: CalendarDays, end: false },
+  { to: "/feedback", label: "Feedback", icon: MessageSquare, end: false },
 ];
 
 const navClassName = ({ isActive }: { isActive: boolean }): string =>
