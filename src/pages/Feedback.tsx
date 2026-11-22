@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
-import { ChevronRight, Phone, Star } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { ChevronRight, Download, Phone, Star } from "lucide-react";
+import { toast } from "sonner";
 import {
   DeleteRowButton,
   DetailField,
@@ -35,8 +36,10 @@ import {
 import { formatDateTime, telHref } from "@/lib/format";
 import { useFeedback, useUpdateStatus } from "@/lib/queries";
 import { feedbackStatusList, getStatusMeta } from "@/lib/statusMeta";
+import { exportFeedbackPdf, PDF_PAGE_WIDTH } from "@/lib/feedbackPdf";
 import type { FeedbackStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { FeedbackPrintView } from "@/components/feedback/FeedbackPrintView";
 
 // ============================================================
 // FEEDBACK — answers from the launch page (/feedback on the
@@ -54,6 +57,8 @@ export default function Feedback() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [openId, setOpenId] = useState<string | null>(null);
+  const printRef = useRef<HTMLDivElement>(null);
+  const [exporting, setExporting] = useState(false);
 
   const feedback = useFeedback();
   const updateStatus = useUpdateStatus();
@@ -102,6 +107,26 @@ export default function Feedback() {
   );
 
   const open = rows.find((row) => row.id === openId) ?? null;
+
+  // One-click PDF: capture the off-screen document and save it.
+  const downloadPdf = async () => {
+    if (!open || exporting || !printRef.current) return;
+    setExporting(true);
+    try {
+      const slug = guestLabel(open)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      await exportFeedbackPdf(
+        printRef.current,
+        `feedback-${slug || "guest"}-${open.createdAt.slice(0, 10)}.pdf`
+      );
+    } catch {
+      toast.error("Couldn't build the PDF — please try again.");
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const body = feedback.isPending ? (
     <ListSkeleton rows={4} />
@@ -261,6 +286,17 @@ export default function Feedback() {
                       </a>
                     </Button>
                   )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="rounded-full"
+                    onClick={() => void downloadPdf()}
+                    disabled={exporting}
+                    aria-label={`Download PDF for ${guestLabel(open)}`}
+                  >
+                    <Download size={13} /> {exporting ? "Preparing…" : "Download PDF"}
+                  </Button>
                 </div>
               </SheetHeader>
 
@@ -342,6 +378,23 @@ export default function Feedback() {
           )}
         </SheetContent>
       </Sheet>
+
+      {/* Off-screen A4 document the Download PDF button captures.
+          Sits outside the Sheet so no slide transform distorts it. */}
+      {open && (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed left-[-10000px] top-0"
+          style={{ width: PDF_PAGE_WIDTH }}
+        >
+          {/* Capture target must stay in-flow: html2pdf clones this node into
+              its own container, where fixed/off-screen styles on the clone
+              collapse it to zero height and yield a blank PDF. */}
+          <div ref={printRef}>
+            <FeedbackPrintView feedback={open} guest={guestLabel(open)} />
+          </div>
+        </div>
+      )}
     </>
   );
 }
