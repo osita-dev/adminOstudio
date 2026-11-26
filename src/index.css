@@ -92,10 +92,15 @@
   }
   html {
     scroll-behavior: smooth;
+    /* Fixed-height chain (html → body → shell) so the app shell can always
+       equal the window — no page-level scrollbar on any browser, even ones
+       without dvh support. */
+    height: 100%;
   }
   body {
     @apply bg-background text-foreground;
     font-family: 'Inter', system-ui, sans-serif;
+    height: 100%;
   }
   h1, h2, h3, h4, h5, h6 {
     font-family: 'Playfair Display', Georgia, serif;
@@ -136,4 +141,23 @@
 }
 .animate-fade-up {
   animation: fade-up 0.6s ease-out both;
+}
+
+/* Scroll panes keep scrolling (wheel / trackpad / keys) — the bars
+   themselves are hidden so the admin chrome stays clean. */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* App-shell viewport height: the 100% chain (html → body → shell) works
+   on every browser, and the dynamic viewport upgrades it where supported
+   so mobile URL bars add no phantom space. No vh unit — the window never
+   scrolls on shell pages; only the inner panes do. */
+.app-viewport {
+  height: 100%;
+  height: 100dvh;
 }

@@ -44,6 +44,8 @@ interface ListScreenProps {
   filters: ListFilter[];
   active: string;
   onActive: (status: string) => void;
+  /** Optional row under the header — e.g. the Applications source switch. */
+  tabs?: ReactNode;
   children: ReactNode;
 }
 
@@ -57,6 +59,7 @@ export function ListScreen({
   filters,
   active,
   onActive,
+  tabs,
   children,
 }: ListScreenProps) {
   return (
@@ -84,6 +87,8 @@ export function ListScreen({
           />
         </div>
       </div>
+
+      {tabs ? <div className="mb-6">{tabs}</div> : null}
 
       <div className="mb-6 flex flex-wrap gap-2">
         {filters.map((filter) => {

@@ -7,19 +7,24 @@ import { supabase } from "@/lib/supabase";
 // LIVE ALERTS (Phase F1 — in-browser notifications)
 //
 // The admin subscribes, through Supabase Realtime, to INSERTs
-// on the three public forms' tables. The moment the site (or
+// on the four public forms' tables. The moment the site (or
 // any client) inserts a row, the admin gets a browser popup +
 // a toast + a short chime, and every count/list on the open
 // screen refreshes itself. The public website is untouched —
 // all notification logic lives on this side, per the split.
 //
-// Requires: the three tables in the `supabase_realtime`
-// publication (run supabase/realtime.sql once).
+// Requires: the four tables in the `supabase_realtime`
+// publication (run supabase/realtime.sql once; job_applications
+// is added by supabase/job_applications.sql).
 // ============================================================
 
 export type AlertPermission = NotificationPermission | "unsupported";
 
-type AlertTable = "creator_applications" | "project_inquiries" | "studio_bookings";
+type AlertTable =
+  | "creator_applications"
+  | "project_inquiries"
+  | "studio_bookings"
+  | "job_applications";
 
 interface AlertCopy {
   title: string;
@@ -36,6 +41,14 @@ const describe = (table: AlertTable, row: Record<string, unknown>): AlertCopy =>
     return {
       title: "New creator application",
       body: `${name}${location ? ` (${location})` : ""} applied — open Applications to review.`,
+    };
+  }
+
+  if (table === "job_applications") {
+    const position = asText(row.position);
+    return {
+      title: "New position application",
+      body: `${name} applied${position ? ` for ${position}` : ""} — open Applications to review.`,
     };
   }
 
@@ -144,6 +157,11 @@ export function useLiveAlerts(): { permission: AlertPermission; enable: () => vo
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "studio_bookings" },
         (payload) => handle("studio_bookings", payload.new)
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "job_applications" },
+        (payload) => handle("job_applications", payload.new)
       )
       .subscribe();
 

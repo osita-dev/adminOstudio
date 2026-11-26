@@ -36,7 +36,8 @@ export type TableName =
   | "creator_applications"
   | "project_inquiries"
   | "studio_bookings"
-  | "feedback_responses";
+  | "feedback_responses"
+  | "job_applications";
 
 // --- Database rows (snake_case) -----------------------------
 
@@ -137,6 +138,20 @@ export interface FeedbackRow {
   questions: string | null;
   photo_consent: string;
   contact_consent: string | null;
+}
+
+// Short CV application for an open position — the short form on
+// /careers/customer-relations (one row per applicant).
+export interface JobApplicationRow {
+  id: string;
+  created_at: string;
+  status: ApplicationStatus;
+  position: string;
+  full_name: string;
+  phone: string;
+  email: string;
+  cv_link: string | null;
+  cv_file: string | null;
 }
 
 // --- App shapes (camelCase) --------------------------------
@@ -338,4 +353,30 @@ export const mapFeedback = (row: FeedbackRow): Feedback => ({
   questions: row.questions,
   photoConsent: row.photo_consent,
   contactConsent: row.contact_consent,
+});
+
+export interface JobApplication {
+  id: string;
+  createdAt: string;
+  status: ApplicationStatus;
+  position: string;
+  fullName: string;
+  phone: string;
+  email: string;
+  cvLink: string | null;
+  // Storage path of the uploaded PDF in the private `job-cvs`
+  // bucket — null when the applicant sent a link only.
+  cvFile: string | null;
+}
+
+export const mapJobApplication = (row: JobApplicationRow): JobApplication => ({
+  id: row.id,
+  createdAt: row.created_at,
+  status: row.status,
+  position: row.position,
+  fullName: row.full_name,
+  phone: row.phone,
+  email: row.email,
+  cvLink: row.cv_link,
+  cvFile: row.cv_file ?? null,
 });

@@ -1,25 +1,3 @@
-// ============================================================
-// NOTIFY EMAIL (Phase F2) — Supabase Edge Function
-//
-// Invoked by Supabase Database Webhooks on INSERT into the
-// three public forms' tables and sends one email per
-// submission through Resend, to ADMIN_EMAIL.
-//
-// The public website never talks to this function — all
-// notification logic lives on the admin/Supabase side of the
-// split (the site only ever INSERTs rows).
-//
-// Setup (one time):
-//   1. supabase functions deploy notify-email --no-verify-jwt
-//   2. supabase secrets set RESEND_API_KEY=re_... ADMIN_EMAIL=you@example.com
-//   3. Dashboard -> Database -> Webhooks -> create one webhook
-//      per table (creator_applications, project_inquiries,
-//      studio_bookings), event INSERT, "Invoke a function":
-//      notify-email
-//
-// Payload: handles both webhook body shapes (records[] array
-// from current Supabase, and the legacy single `record`).
-// ============================================================
 
 const ADMIN_EMAIL = Deno.env.get("ADMIN_EMAIL") ?? "";
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";

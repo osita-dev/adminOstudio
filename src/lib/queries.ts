@@ -11,10 +11,13 @@ import {
   mapBooking,
   mapFeedback,
   mapInquiry,
+  mapJobApplication,
   type CreatorApplication,
   type CreatorApplicationRow,
   type Feedback,
   type FeedbackRow,
+  type JobApplication,
+  type JobApplicationRow,
   type ProjectInquiry,
   type ProjectInquiryRow,
   type StudioBooking,
@@ -33,6 +36,7 @@ import {
 
 export const queryKeys = {
   applications: ["applications"] as const,
+  jobApplications: ["job_applications"] as const,
   inquiries: ["inquiries"] as const,
   bookings: ["bookings"] as const,
   feedback: ["feedback"] as const,
@@ -58,6 +62,22 @@ export function useApplications() {
         .order("created_at", { ascending: false });
       if (error) throw loadError("applications", error);
       return ((data ?? []) as CreatorApplicationRow[]).map(mapApplication);
+    },
+  });
+}
+
+// Short CV applications from /careers/customer-relations (stage 28).
+export function useJobApplications() {
+  return useQuery({
+    queryKey: queryKeys.jobApplications,
+    queryFn: async (): Promise<JobApplication[]> => {
+      if (!supabase) throw notConfiguredError();
+      const { data, error } = await supabase
+        .from("job_applications")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (error) throw loadError("position applications", error);
+      return ((data ?? []) as JobApplicationRow[]).map(mapJobApplication);
     },
   });
 }
@@ -120,9 +140,13 @@ export function useCounts() {
     queryKey: queryKeys.counts,
     queryFn: async (): Promise<DashboardCounts> => {
       if (!supabase) throw notConfiguredError();
-      const [apps, briefs, bookings] = await Promise.all([
+      const [apps, positionApps, briefs, bookings] = await Promise.all([
         supabase
           .from("creator_applications")
+          .select("id", { count: "exact", head: true })
+          .eq("status", "new"),
+        supabase
+          .from("job_applications")
           .select("id", { count: "exact", head: true })
           .eq("status", "new"),
         supabase
@@ -134,10 +158,19 @@ export function useCounts() {
           .select("id", { count: "exact", head: true })
           .eq("status", "pending"),
       ]);
+      // The Customer Relations short form is the newest source: if its
+      // table hasn't been created yet (SQL not run), count 0 here — the
+      // Applications screen reports that error on its own tab instead
+      // of blanking every dashboard card.
+      if (positionApps.error) {
+        console.error("[admin] job_applications count failed", positionApps.error);
+      }
       const error = apps.error ?? briefs.error ?? bookings.error;
       if (error) throw loadError("the dashboard counts", error);
       return {
-        newApplications: apps.count ?? 0,
+        // One "New applications" number across both career forms —
+        // the creator form and the position (Customer Relations) form.
+        newApplications: (apps.count ?? 0) + (positionApps.count ?? 0),
         openBriefs: briefs.count ?? 0,
         pendingBookings: bookings.count ?? 0,
       };
@@ -145,11 +178,11 @@ export function useCounts() {
   });
 }
 
-// --- Latest activity (merged across the three tables) -------
+// --- Latest activity (merged across the four tables) -------
 
 export interface LatestItem {
   id: string;
-  kind: "Application" | "Brief" | "Booking";
+  kind: "Application" | "Position application" | "Brief" | "Booking";
   title: string;
   meta: string;
   status: string;
@@ -162,10 +195,15 @@ export function useLatestItems() {
     queryKey: queryKeys.latest,
     queryFn: async (): Promise<LatestItem[]> => {
       if (!supabase) throw notConfiguredError();
-      const [apps, briefs, bookings] = await Promise.all([
+      const [apps, positionApps, briefs, bookings] = await Promise.all([
         supabase
           .from("creator_applications")
           .select("id, created_at, full_name, location, status")
+          .order("created_at", { ascending: false })
+          .limit(3),
+        supabase
+          .from("job_applications")
+          .select("id, created_at, full_name, position, status")
           .order("created_at", { ascending: false })
           .limit(3),
         supabase
@@ -182,6 +220,11 @@ export function useLatestItems() {
           .order("created_at", { ascending: false })
           .limit(3),
       ]);
+      // Same tolerance as the counts: a job_applications table that
+      // doesn't exist yet must not blank the whole feed.
+      if (positionApps.error) {
+        console.error("[admin] job_applications latest failed", positionApps.error);
+      }
       const error = apps.error ?? briefs.error ?? bookings.error;
       if (error) throw loadError("latest activity", error);
 
@@ -194,6 +237,16 @@ export function useLatestItems() {
           status: row.status as string,
           createdAt: row.created_at as string,
           to: "/applications",
+        })),
+        ...(positionApps.data ?? []).map((row) => ({
+          id: row.id as string,
+          kind: "Position application" as const,
+          title: row.full_name as string,
+          meta: row.position as string,
+          status: row.status as string,
+          createdAt: row.created_at as string,
+          // Deep-links straight to the Customer Relations tab.
+          to: "/applications?source=position",
         })),
         ...(briefs.data ?? []).map((row) => ({
           id: row.id as string,
@@ -234,6 +287,7 @@ export function useLatestItems() {
 
 const listKeyFor = (table: TableName): readonly string[] => {
   if (table === "creator_applications") return queryKeys.applications;
+  if (table === "job_applications") return queryKeys.jobApplications;
   if (table === "project_inquiries") return queryKeys.inquiries;
   if (table === "feedback_responses") return queryKeys.feedback;
   return queryKeys.bookings;
@@ -241,6 +295,7 @@ const listKeyFor = (table: TableName): readonly string[] => {
 
 const ALL_LIST_KEYS: readonly (readonly string[])[] = [
   queryKeys.applications,
+  queryKeys.jobApplications,
   queryKeys.inquiries,
   queryKeys.bookings,
   queryKeys.feedback,

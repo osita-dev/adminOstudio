@@ -69,7 +69,8 @@ export default function Dashboard() {
           <div>
             <h2 className="font-serif-display text-lg">Latest activity</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Newest first, across all three lists.
+              Newest first, across every list — creator and position
+              applications, briefs and bookings.
             </p>
           </div>
           <Link
