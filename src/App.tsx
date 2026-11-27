@@ -4,6 +4,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { AuthGuard, RequireSignedOut } from "@/components/layout/AuthGuard";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
+import Analytics from "./pages/Analytics";
 import Portfolio from "./pages/Portfolio";
 import Services from "./pages/Services";
 import Journal from "./pages/Journal";
@@ -20,6 +21,7 @@ import Feedback from "./pages/Feedback";
 // ROUTES (stage 12)
 //   /login          → sign in / sign up screen (redirects away if authed)
 //   /               → Dashboard        ┐
+//   /analytics      → Analytics (GA4)  │
 //   /portfolio      → Portfolio (CMS)  ├ behind AuthGuard
 //   /services       → Services (CMS)   │
 //   /journal        → Journal (CMS)    │
@@ -58,6 +60,7 @@ const App = () => (
         />
         <Route element={<AuthGuard />}>
           <Route path="/" element={<Dashboard />} />
+          <Route path="/analytics" element={<Analytics />} />
           <Route path="/portfolio" element={<Portfolio />} />
           <Route path="/services" element={<Services />} />
           <Route path="/journal" element={<Journal />} />

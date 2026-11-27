@@ -42,6 +42,7 @@ export const queryKeys = {
   feedback: ["feedback"] as const,
   counts: ["counts"] as const,
   latest: ["latest"] as const,
+  analytics: ["analytics"] as const,
 };
 
 const loadError = (what: string, detail: unknown): Error => {
@@ -279,6 +280,93 @@ export function useLatestItems() {
       return items
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, 6);
+    },
+  });
+}
+
+// --- Analytics (GA4 copied into Supabase, stage 29) --------
+
+export interface AnalyticsDay {
+  day: string;
+  users: number;
+  new_users: number;
+  returning_users: number;
+  sessions: number;
+  page_views: number;
+  synced_at: string;
+}
+
+export interface AnalyticsTopPage {
+  path: string;
+  views: number;
+}
+
+export interface AnalyticsSnapshot {
+  days: AnalyticsDay[]; // newest first, up to 30
+  topPages: AnalyticsTopPage[];
+  lastSync: string | null;
+}
+
+export function useAnalytics() {
+  return useQuery({
+    queryKey: queryKeys.analytics,
+    queryFn: async (): Promise<AnalyticsSnapshot> => {
+      if (!supabase) throw notConfiguredError();
+      const [days, meta] = await Promise.all([
+        supabase
+          .from("analytics_daily")
+          .select("*")
+          .order("day", { ascending: false })
+          .limit(30),
+        supabase.from("analytics_meta").select("*").in("key", ["top_pages", "last_sync"]),
+      ]);
+      if (days.error) throw loadError("analytics", days.error);
+      if (meta.error) throw loadError("analytics", meta.error);
+      type MetaRow = { key: string; value: unknown; synced_at: string };
+      const metaRows = (meta.data ?? []) as MetaRow[];
+      const topValue = metaRows.find((row) => row.key === "top_pages")?.value;
+      const syncValue = metaRows.find((row) => row.key === "last_sync")?.value;
+      const lastSync =
+        (syncValue as { at?: string } | null)?.at ?? null;
+      return {
+        days: (days.data ?? []) as AnalyticsDay[],
+        topPages: (Array.isArray(topValue) ? topValue : []) as AnalyticsTopPage[],
+        lastSync,
+      };
+    },
+  });
+}
+
+// Refresh button: runs the ga-stats edge function (Google → Supabase),
+// then reloads the stored rows. Errors surface the function's own message.
+export function useSyncAnalytics() {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (): Promise<void> => {
+      if (!supabase) throw notConfiguredError();
+      const { error } = await supabase.functions.invoke("ga-stats");
+      if (error) {
+        const context = (error as { context?: Response }).context;
+        let detail = "Couldn't reach the analytics sync — check its setup and retry.";
+        if (context) {
+          try {
+            const body = (await context.json()) as { error?: string };
+            if (body.error) detail = body.error;
+          } catch {
+            /* body wasn't JSON — keep the generic copy */
+          }
+        }
+        console.error("[admin] analytics sync failed", error);
+        throw new Error(detail);
+      }
+    },
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: queryKeys.analytics });
+      toast.success("Analytics synced from Google");
+    },
+    onError: (error) => {
+      toast.error(error instanceof Error ? error.message : "Couldn't sync analytics — retry.");
     },
   });
 }

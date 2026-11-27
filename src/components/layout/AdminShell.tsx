@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bell, BookOpen, CalendarDays, CircleHelp, FolderOpen, Images, Inbox, LayoutDashboard, Layers, LogOut, MessageSquare, Menu, Settings, Tag, Users } from "lucide-react";
+import { BarChart3, Bell, BookOpen, CalendarDays, CircleHelp, FolderOpen, Images, Inbox, LayoutDashboard, Layers, LogOut, MessageSquare, Menu, Settings, Tag, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+  { to: "/analytics", label: "Analytics", icon: BarChart3, end: false },
   { to: "/portfolio", label: "Portfolio", icon: Images, end: false },
   { to: "/services", label: "Services", icon: Layers, end: false },
   { to: "/journal", label: "Journal", icon: BookOpen, end: false },
