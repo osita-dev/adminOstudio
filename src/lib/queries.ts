@@ -43,6 +43,7 @@ export const queryKeys = {
   counts: ["counts"] as const,
   latest: ["latest"] as const,
   analytics: ["analytics"] as const,
+  realtime: ["analytics", "realtime"] as const,
 };
 
 const loadError = (what: string, detail: unknown): Error => {
@@ -307,6 +308,27 @@ export interface AnalyticsSnapshot {
   lastSync: string | null;
 }
 
+// Live card payload from the ga-stats realtime mode — returned straight
+// from Google on every poll, never stored (realtime numbers expire).
+export interface RealtimeEvent {
+  name: string;
+  count: number;
+}
+
+export interface RealtimePlace {
+  device: string;
+  country: string;
+  users: number;
+}
+
+export interface RealtimeStats {
+  active: number;
+  views: number;
+  events: RealtimeEvent[];
+  places: RealtimePlace[];
+  fetchedAt: string;
+}
+
 export function useAnalytics() {
   return useQuery({
     queryKey: queryKeys.analytics,
@@ -368,6 +390,46 @@ export function useSyncAnalytics() {
     onError: (error) => {
       toast.error(error instanceof Error ? error.message : "Couldn't sync analytics — retry.");
     },
+  });
+}
+
+// Live card: the same edge function in realtime mode, polled every minute
+// while the Analytics page is open. Realtime has its own Google quota
+// (200k tokens/day) so polling never starves the Refresh sync. Polling
+// stops itself if a fetch fails — e.g. the function hasn't been
+// redeployed with realtime mode yet.
+export function useRealtimeAnalytics() {
+  return useQuery({
+    queryKey: queryKeys.realtime,
+    queryFn: async (): Promise<RealtimeStats> => {
+      if (!supabase) throw notConfiguredError();
+      const { data, error } = await supabase.functions.invoke("ga-stats", {
+        body: { mode: "realtime" },
+      });
+      if (error) {
+        const context = (error as { context?: Response }).context;
+        let detail = "Couldn't reach live analytics — retry in a moment.";
+        if (context) {
+          try {
+            const payload = (await context.json()) as { error?: string };
+            if (payload.error) detail = payload.error;
+          } catch {
+            /* body wasn't JSON — keep the generic copy */
+          }
+        }
+        console.error("[admin] realtime analytics failed", error);
+        throw new Error(detail);
+      }
+      const stats = data as Partial<RealtimeStats> | null;
+      if (typeof stats?.active !== "number") {
+        // Old function build: it ignored the mode and ran a full sync.
+        throw new Error("Live view isn't in the deployed ga-stats yet — redeploy it, then retry.");
+      }
+      return stats as RealtimeStats;
+    },
+    staleTime: 30_000,
+    // Poll only while the last fetch succeeded (v5: the callback gets the query).
+    refetchInterval: (query) => (query.state.status === "success" ? 60_000 : false),
   });
 }
 

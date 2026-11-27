@@ -2,13 +2,15 @@ import { BarChart3, RefreshCw, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CountCard } from "@/components/layout/CountCard";
 import { EmptyState, ErrorPanel, ListSkeleton } from "@/components/layout/ListScreen";
+import { LiveCard } from "@/components/layout/LiveCard";
 import { useAnalytics, useSyncAnalytics, type AnalyticsDay } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 // ============================================================
-// ANALYTICS (stage 29) — visitor numbers copied from Google
+// ANALYTICS (stage 29/30) — visitor numbers copied from Google
 // Analytics into Supabase by the ga-stats edge function. Reads
-// the stored rows directly; Refresh triggers a fresh sync.
+// the stored rows directly; Refresh triggers a fresh sync. The
+// Live card polls the same function's realtime mode every minute.
 // ============================================================
 
 const errorCopy = (error: unknown, fallback: string): string =>
@@ -41,33 +43,39 @@ export default function Analytics() {
   const maxUsers = Math.max(...days.map((row) => row.users), 1);
 
   const header = (
-    <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <p className="mb-2 text-xs tracking-widest-plus uppercase text-primary">Traffic</p>
-        <h1 className="font-serif-display text-3xl">Analytics</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Visitors to the site — copied from Google Analytics into your database.
-        </p>
+    <>
+      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="mb-2 text-xs tracking-widest-plus uppercase text-primary">Traffic</p>
+          <h1 className="font-serif-display text-3xl">Analytics</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Visitors to the site — copied from Google Analytics into your database.
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          {lastSync ? (
+            <span className="text-xs text-muted-foreground">
+              Synced {new Date(lastSync).toLocaleString()}
+            </span>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="rounded-full"
+            disabled={sync.isPending}
+            onClick={() => sync.mutate()}
+          >
+            <RefreshCw size={14} className={cn(sync.isPending && "animate-spin")} />
+            {sync.isPending ? "Syncing…" : "Refresh"}
+          </Button>
+        </div>
       </div>
-      <div className="flex items-center gap-3">
-        {lastSync ? (
-          <span className="text-xs text-muted-foreground">
-            Synced {new Date(lastSync).toLocaleString()}
-          </span>
-        ) : null}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="rounded-full"
-          disabled={sync.isPending}
-          onClick={() => sync.mutate()}
-        >
-          <RefreshCw size={14} className={cn(sync.isPending && "animate-spin")} />
-          {sync.isPending ? "Syncing…" : "Refresh"}
-        </Button>
+      {/* Live visitors (stage 30) — realtime GA4, polled every minute. */}
+      <div className="mb-8">
+        <LiveCard />
       </div>
-    </div>
+    </>
   );
 
   if (analytics.isPending) {
